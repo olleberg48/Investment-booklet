@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f6f8fb;
+  --card: #ffffff;
+  --border: #e2e8f0;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: #0f2033;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+  }
+  .card-header {
+    @apply flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3;
+  }
+  .card-title {
+    @apply text-sm font-semibold tracking-wide text-headerblue uppercase;
+  }
+  .th {
+    @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .td {
+    @apply px-3 py-2 text-sm tabular-nums;
+  }
+  .section-title {
+    @apply text-lg font-semibold text-headerblue;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+  .link {
+    @apply text-subblue hover:text-headerblue hover:underline;
+  }
+}
+
+/* thin scrollbars for wide tables */
+.scroll-x {
+  overflow-x: auto;
+}
+.scroll-x::-webkit-scrollbar {
+  height: 8px;
+}
+.scroll-x::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
