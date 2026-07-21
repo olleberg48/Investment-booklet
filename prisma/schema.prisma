@@ -1,0 +1,200 @@
+// Investeringsbok data layer.
+// SQLite via Prisma. JSON-shaped display blobs are stored as String (SQLite has
+// no native Json type) and parsed in the app; structured/queryable data uses
+// proper relational tables. Market values, G/L and multiples are NOT stored —
+// they are computed at request time from the freshest PriceQuote + FxRate.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         String   @default("admin")
+  createdAt    DateTime @default(now())
+}
+
+model Company {
+  id                     String   @id @default(cuid())
+  ticker                 String   @unique
+  sheet                  String?
+  name                   String
+  kind                   String? // "Holding" / "Watchlist" / "Investment Company — watchlist" ...
+  type                   String? // Stock / Bank / Fund / Certificate / Investment Co.
+  listing                String?
+  platform               String?
+  shortInterest          String?
+  shortInterestSource    String?
+  specificLabel          String? // header for company-specific KPI columns
+  thesis                 String?
+  notesJson              String   @default("[]") // string[] of caveats/footnotes
+  kpiColumnsJson         String   @default("[]") // {col,label,unit,group,key}[]
+  eventsJson             String? // {positive|neutral|negative:{past,present,future}}
+  companyKpiBlocksJson   String? // freeform 📊 sub-tables
+  insiderTitle           String?
+  insiderOwnershipSummary String?
+  insiderNetDevelopment  String?
+  insiderScope           String?
+  createdAt              DateTime @default(now())
+
+  kpis          QuarterlyKPI[]
+  insiderHoldings InsiderHolding[]
+  insiderTxns   InsiderTransaction[]
+  holding       Holding?
+  watchlistItem WatchlistItem?
+}
+
+model Holding {
+  id            String   @id @default(cuid())
+  ticker        String   @unique
+  name          String
+  sector        String?
+  country       String?
+  platform      String? // Montrose / Avanza / Lysa
+  type          String? // Stock / Fund / Certificate / Bank
+  shares        Float    @default(0)
+  avgCost       Float    @default(0) // per share, SEK
+  costBasis     Float    @default(0) // SEK (as reported by source)
+  currency      String   @default("SEK") // native currency of the quote
+  asOfDate      DateTime?
+  seedPrice     Float? // price from the workbook snapshot (SEK), fallback if no live quote
+  seedMarketVal Float?
+  order         Int      @default(0)
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId String?  @unique
+}
+
+model WatchlistItem {
+  id             String  @id @default(cuid())
+  ticker         String  @unique
+  name           String
+  sector         String?
+  whyInteresting String?
+  targetPrice    Float?
+  status         String?
+  notes          String?
+  order          Int     @default(0)
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId String?  @unique
+}
+
+model QuarterlyKPI {
+  id          String   @id @default(cuid())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId   String
+  period      String // "Q2 2026" or "2026"
+  isYear      Boolean  @default(false)
+  releaseDate String?
+  valuesJson  String   @default("{}") // {colLetter: number|string}
+  order       Int      @default(0)
+
+  @@unique([companyId, period])
+}
+
+model InsiderHolding {
+  id        String  @id @default(cuid())
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+  insider   String
+  role      String?
+  shares    String?
+  options   String?
+  note      String?
+  order     Int     @default(0)
+}
+
+model InsiderTransaction {
+  id        String  @id @default(cuid())
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+  date      String?
+  person    String?
+  type      String? // BUY / SELL / WARRANT / ALLOT / NET
+  shares    String?
+  price     String?
+  note      String?
+  isTotal   Boolean @default(false)
+  order     Int     @default(0)
+}
+
+// Latest-and-historical live/manual quotes. Market value uses the newest row per ticker.
+model PriceQuote {
+  id        String   @id @default(cuid())
+  ticker    String
+  price     Float
+  currency  String   @default("SEK")
+  source    String   @default("manual") // "live" | "manual"
+  provider  String?
+  asOf      DateTime @default(now())
+  stale     Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([ticker, asOf])
+}
+
+model FxRate {
+  id     String   @id @default(cuid())
+  base   String // e.g. USD
+  quote  String // e.g. SEK
+  rate   Float
+  source String?
+  asOf   DateTime @default(now())
+
+  @@unique([base, quote])
+}
+
+model NewsItem {
+  id          String   @id @default(cuid())
+  ticker      String? // company ticker, or null for a market/sector item
+  scope       String? // "company" | "market" | "sector"
+  tag         String? // market/sector label
+  headline    String
+  source      String
+  url         String
+  publishedAt DateTime?
+  summary     String?
+  material    Boolean  @default(true)
+  fetchedAt   DateTime @default(now())
+
+  @@unique([ticker, url])
+  @@index([fetchedAt])
+}
+
+model Transaction {
+  id       String   @id @default(cuid())
+  date     String
+  ticker   String
+  company  String?
+  action   String
+  shares   Float
+  price    Float?
+  total    Float?
+  platform String?
+  notes    String?
+}
+
+// Key/value store for app-level display data seeded from the workbook:
+//   overview:concentration, macro:drivers, changelog:seed, meta:*
+model Setting {
+  key       String   @id
+  valueJson String
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Changelog {
+  id      String   @id @default(cuid())
+  date    DateTime @default(now())
+  kind    String   @default("data") // data | decision | price | news
+  summary String
+  detail  String?
+}
